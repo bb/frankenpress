@@ -39,7 +39,7 @@
 # -----------------------------------------------------------------------------
 # Pull WordPress core files from the official WordPress Docker image
 # This stage is used only to extract files, not run WordPress
-FROM wordpress:7.1.5@sha256:9b46af6a41fd0dcb2e5cf85033a6350d05010356847ede1cfcac5cf94292eb26 AS wp
+FROM wordpress:7.1.5@sha256:5514072bf6fadd563e98959724880fbc0afb99455a8644e878d373aabf7706d5 AS wp
 
 # -----------------------------------------------------------------------------
 # Stage 2: PHP Build
