@@ -452,7 +452,7 @@ CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]
 # mapped to their Debian packages (/vips-runtime-packages.txt), so the variant
 # installs exactly those and no -dev packages or compiler.
 # Must be the same Debian release as the standard stage.
-FROM debian:13-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS vips-build
+FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS vips-build
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG VIPS_VERSION
 ARG VIPS_SHA256
