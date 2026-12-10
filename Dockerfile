@@ -31,7 +31,7 @@
 # images recorded here, and a replaced tag upstream can't change it silently.
 # Dependabot (.github/dependabot.yml) opens a pull request when a tag points
 # at a new digest or a newer version tag appears; CI tests it before merging.
-# The tags below also select the versions: WordPress 7.1.5, FrankenPHP 1.x
+# The tags below also select the versions: WordPress 7.2.0, FrankenPHP 1.x
 # with PHP 8.5 on Debian 13 (Trixie).
 
 # -----------------------------------------------------------------------------
@@ -39,7 +39,7 @@
 # -----------------------------------------------------------------------------
 # Pull WordPress core files from the official WordPress Docker image
 # This stage is used only to extract files, not run WordPress
-FROM wordpress:7.1.5@sha256:5514072bf6fadd563e98959724880fbc0afb99455a8644e878d373aabf7706d5 AS wp
+FROM wordpress:7.2.0@sha256:0b650d28cda86f1ec9fbc724980942cc4cbf4880c891c054107887c919ad222d AS wp
 
 # -----------------------------------------------------------------------------
 # Stage 2: PHP Build
@@ -474,7 +474,7 @@ USER $USER_NAME
 # weasyprint/requirements.txt pins it and all its dependencies with hashes
 # (uv pip compile, see the file header); Dependabot keeps it current.
 # Build with: docker build --target weasyprint .
-FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
+FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
 
 # Installs into /opt/weasyprint on Debian's python3, so the venv works
 # unchanged in the variant below. Wheels only: the image has no compiler, and
