@@ -39,7 +39,7 @@
 # -----------------------------------------------------------------------------
 # Pull WordPress core files from the official WordPress Docker image
 # This stage is used only to extract files, not run WordPress
-FROM wordpress:7.2.0@sha256:4970ecc8fd82e1372e52efe925e438ab9dbe53059778a1607954802c07cf4b5b AS wp
+FROM wordpress:7.2.0@sha256:b0788a22c7ab933249e7077c4489c3ff3859c1090c09c28d34f50a4fcfad2a23 AS wp
 
 # -----------------------------------------------------------------------------
 # Stage 2: PHP Build
@@ -123,7 +123,7 @@ RUN install-php-extensions \
 # Stage 3: Standard FrankenPress Image
 # -----------------------------------------------------------------------------
 # Must be the same Debian release as the php-build stage above
-FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS standard
+FROM debian:13-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747 AS standard
 
 # -----------------------------------------------------------------------------
 # Metadata Labels

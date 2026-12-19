@@ -402,4 +402,6 @@ check "CORE_UPGRADE_SKIP_NEW_BUNDLED=0 copies them again" "5 0" "$(bundled -e CO
 errs=$(docker logs $WP 2>&1 | grep -E '"level":"error"|PHP (Fatal|Warning|Parse)' | grep -v 'install root certificate' | head -3)
 check "no errors in container log" "" "$errs"
 [ $fail = 0 ] && echo "ALL CHECKS PASSED" || echo "SOME CHECKS FAILED"
+# On failure, show what the main container did (cron runner, msmtp), to debug CI-only failures
+[ $fail = 0 ] || { echo "--- docker logs $WP (FrankenPress/MSMTP lines):"; docker logs $WP 2>&1 | grep -E 'FrankenPress|MSMTP' | tail -60; echo "--- mailpit:"; curl -s "http://localhost:$((PORT + 2))/api/v1/messages" | jq -c '[.messages[]?|{Subject,To:.To[0].Address}]'; }
 exit $fail
