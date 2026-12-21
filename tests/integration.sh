@@ -242,7 +242,14 @@ check "DISABLE_WP_CRON follows the runner (web)" true "$(curl -s $B/dwc.php)"
 check "DISABLE_WP_CRON follows the runner (wp-cli)" true "$(docker exec $WP wp eval "$dwc" 2>/dev/null)"
 docker exec $WP sh -c 'mkdir -p wp-content/plugins/fp-cron-test && echo "<?php
 /* Plugin Name: FP cron test */
-add_action(\"fp_cron_test\", function () { update_option(\"fp_cron_ran\", \"yes\"); });" > wp-content/plugins/fp-cron-test/fp-cron-test.php && wp plugin activate fp-cron-test >/dev/null 2>&1 && wp cron event schedule fp_cron_test now >/dev/null 2>&1'
+add_action(\"fp_cron_test\", function () { update_option(\"fp_cron_ran\", \"yes\"); });" > wp-content/plugins/fp-cron-test/fp-cron-test.php && wp plugin activate fp-cron-test >/dev/null 2>&1'
+# Schedule under the runner's lock (cron.php): a pass in progress writes back
+# the cron array it loaded at boot and would drop an event added meanwhile
+docker exec $WP wp eval 'global $wpdb; $l = "frankenpress_cron_" . md5(DB_NAME . $wpdb->base_prefix);
+$wpdb->get_var($wpdb->prepare("SELECT GET_LOCK(%s, 60)", $l));
+wp_cache_delete("alloptions", "options");
+wp_schedule_single_event(time(), "fp_cron_test");
+$wpdb->query($wpdb->prepare("SELECT RELEASE_LOCK(%s)", $l));' >/dev/null 2>&1
 for _ in $(seq 1 20); do [ "$(docker exec $WP wp option get fp_cron_ran 2>/dev/null)" = yes ] && break; sleep 1; done
 check "cron runner runs due plugin events" yes "$(docker exec $WP wp option get fp_cron_ran 2>/dev/null)"
 check "cron runner logs the events it ran" 1 "$(docker logs $WP 2>&1 | grep -c "FrankenPress cron: Executed the cron event 'fp_cron_test'")"
