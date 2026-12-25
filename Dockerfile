@@ -39,7 +39,7 @@
 # -----------------------------------------------------------------------------
 # Pull WordPress core files from the official WordPress Docker image
 # This stage is used only to extract files, not run WordPress
-FROM wordpress:7.2.0@sha256:8d801e7fb2d029f6c8c98c64e342bd20aff3e35eb0f7a6bb9b7cb303d126bfa4 AS wp
+FROM wordpress:7.2.0@sha256:02ef7e6591ddaf2d34d17412c4b2119a49097a125739e59ff4cac4c7866e47e8 AS wp
 
 # -----------------------------------------------------------------------------
 # Stage 2: PHP Build
@@ -51,7 +51,7 @@ FROM wordpress:7.2.0@sha256:8d801e7fb2d029f6c8c98c64e342bd20aff3e35eb0f7a6bb9b7c
 # into the final image.
 # Tag format: {FRANKENPHP_MAJOR}-php{VERSION}-{DEBIAN_CODENAME} (multi-arch)
 # See: https://hub.docker.com/r/dunglas/frankenphp
-FROM dunglas/frankenphp:1-php8.5-trixie@sha256:b4d48156eddb8f24b56b27f19d046745d2b27c7a576f2d762c31d02937361e93 AS php-build
+FROM dunglas/frankenphp:1-php8.5-trixie@sha256:844173728f930a0d5ce86a2b75255b32966b57842f2a302c63fa2c13db687ffb AS php-build
 
 # bash with pipefail, so a library without a Debian package fails the build
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -98,7 +98,7 @@ RUN install-php-extensions \
         zip \
         imagick-3.8.1 \
         memcached-3.4.0 \
-        apcu-5.1.28 \
+        apcu-5.2.0 \
         redis-6.3.0 \
         igbinary-3.2.17RC1 \
         msgpack-3.0.1 \

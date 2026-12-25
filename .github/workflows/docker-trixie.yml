@@ -200,13 +200,13 @@ jobs:
             echo "::error::FFI is enabled outside the vips-ffi image"; exit 1
           fi
 
-          # Security floor: the FrankenPHP advisories fixed in 1.13.4 and the
+          # Security floor: the FrankenPHP advisories fixed in 1.14.3 and the
           # PHP security releases of 2026-12-17 (8.5.14; earlier floors were
           # 8.5.13 and 8.5.12 for PHP2Shell, CVE-2026-109618/109619). The
           # versions come from the "Read versions" step, which fails when one
           # can't be parsed. Raise these after the next security release.
           at_least() { [ "$(printf '%s\n' "$2" "$1" | sort -V | head -n1)" = "$2" ]; }
-          at_least "$FRANKENPHP" 1.13.4 || { echo "::error::FrankenPHP '$FRANKENPHP' is older than 1.13.4"; exit 1; }
+          at_least "$FRANKENPHP" 1.14.3 || { echo "::error::FrankenPHP '$FRANKENPHP' is older than 1.14.3"; exit 1; }
           at_least "$PHP" 8.5.14 || { echo "::error::PHP '$PHP' is older than 8.5.14"; exit 1; }
 
           run wp --version
@@ -317,7 +317,7 @@ jobs:
         continue-on-error: true
         env:
           IMAGE: ${{ env.GHCR_IMAGE }}:${{ env.ARCH_TAG }}
-          TRIVY: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+          TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
         run: |
           set -euo pipefail
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" "$TRIVY" \
