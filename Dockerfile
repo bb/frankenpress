@@ -98,7 +98,7 @@ RUN install-php-extensions \
         zip \
         imagick-3.8.1 \
         memcached-3.4.0 \
-        apcu-5.1.28 \
+        apcu-5.2.0 \
         redis-6.3.0 \
         igbinary-3.2.17RC1 \
         msgpack-3.0.1 \
