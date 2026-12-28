@@ -85,6 +85,11 @@ jobs:
       # e.g. php-8.5-trixie-amd64 or php-8.5-vips-ffi-trixie-arm64
       ARCH_TAG: php-${{ matrix.php-version }}${{ matrix.variant != 'standard' && format('-{0}', matrix.variant) || '' }}-trixie-${{ matrix.platform == 'linux/amd64' && 'amd64' || 'arm64' }}
       CACHE_SCOPE: ${{ matrix.platform }}-${{ matrix.php-version }}
+      # New per run, so the apt layers aren't cached; the same for Build and
+      # Push, so the pushed layers are the tested ones. Contains the variant
+      # because all variants read the standard cache scope: with a shared value,
+      # Push could pick up the apt layer another job of this run built.
+      APT_REFRESH: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.variant }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -115,6 +120,8 @@ jobs:
           platforms: ${{ matrix.platform }}
           context: .
           target: ${{ matrix.variant }}
+          build-args: |
+            APT_REFRESH=${{ env.APT_REFRESH }}
           load: true
           tags: ${{ env.GHCR_IMAGE }}:${{ env.ARCH_TAG }}
           # Each variant writes its own cache scope; the variants also read the standard
@@ -282,6 +289,8 @@ jobs:
           platforms: ${{ matrix.platform }}
           context: .
           target: ${{ matrix.variant }}
+          build-args: |
+            APT_REFRESH=${{ env.APT_REFRESH }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           cache-from: |
@@ -308,12 +317,12 @@ jobs:
           fi
           echo "Pushed layers match the tested image"
 
-      # Report-only: lists HIGH/CRITICAL vulnerabilities in the job summary and
-      # never fails the build. Trivy runs from its official image pinned by
+      # Lists HIGH/CRITICAL vulnerabilities in the job summary. Never fails the
+      # build, so an open finding can't hold back an unrelated security update;
+      # fixable-vulnerabilities reports what is left after publishing. Trivy runs from its official image pinned by
       # digest rather than via aquasecurity/trivy-action, whose tags were
       # hijacked in 2026 (CVE-2026-33634).
       - name: Vulnerability scan (Trivy)
-        if: matrix.platform == 'linux/amd64'
         continue-on-error: true
         env:
           IMAGE: ${{ env.GHCR_IMAGE }}:${{ env.ARCH_TAG }}
@@ -339,23 +348,42 @@ jobs:
               | sort_by(if .Severity == "CRITICAL" then 0 else 1 end, .PkgName)[]
               | "| \(.Severity) | \(.VulnerabilityID) | \(.PkgName) | \(.InstalledVersion) | \(.FixedVersion // "") |"' trivy.json
           } >> "$GITHUB_STEP_SUMMARY"
+          mkdir trivy && cp trivy.json "trivy/$ARCH_TAG.json"
+
+      - name: Hand the scan results to fixable-vulnerabilities
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-${{ env.ARCH_TAG }}
+          path: trivy/
+          if-no-files-found: ignore # a failed scan is reported there
+          overwrite: true # when a job is rerun
 
       # Track the same findings in the repository's Security tab (code
-      # scanning), one category per variant. Report-only like the scan; PRs
+      # scanning), one category per variant and platform (amd64 without a
+      # suffix, to keep its alert history). Report-only like the scan; PRs
       # from forks can't upload, so failures don't fail the build.
       - name: Upload Trivy results to code scanning
-        if: matrix.platform == 'linux/amd64'
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy.sarif
-          category: trivy-${{ matrix.variant }}
+          category: trivy-${{ matrix.variant }}${{ matrix.platform == 'linux/arm64' && '-arm64' || '' }}
 
   create-manifests:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     needs: [build-date, build]
+    # Replaces the workflow's permissions; the last two are for signing
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
     strategy:
+      # A failed variant must not stop the others halfway through publishing
+      fail-fast: false
       matrix:
         php-version: ['8.5']
         variant: [standard, vips-ffi, weasyprint]
@@ -397,6 +425,7 @@ jobs:
       # both architectures must carry that label: it encodes every version,
       # so this also proves they agree.
       - name: Create multi-arch manifests
+        id: manifests
         run: |
           set -euo pipefail
           tag="php-${{ matrix.php-version }}-$SUFFIX"
@@ -436,6 +465,52 @@ jobs:
           [ "$ghcr_digest" = "$hub_digest" ] \
             || { echo "::error::Docker Hub has $hub_digest, GHCR $ghcr_digest"; exit 1; }
           echo "Published $ghcr_digest to GHCR and Docker Hub"
+          echo "digest=$ghcr_digest" >> "$GITHUB_OUTPUT"
+
+      # Signed proof of which commit and workflow run built the image; see
+      # "Verifying an Image" in README.md. One attestation covers both
+      # registries because the digest is the same.
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.GHCR_IMAGE }}
+          subject-digest: ${{ steps.manifests.outputs.digest }}
+
+  # Runs after publishing: turns the run red, without holding back the images,
+  # when a published image has a HIGH/CRITICAL finding with a fix available or
+  # could not be scanned.
+  fixable-vulnerabilities:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    needs: [create-manifests]
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Same lists as in the build job
+        php-version: ['8.5']
+        variant: [standard, vips-ffi, weasyprint]
+    steps:
+      - name: Get the scan results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: trivy-*
+          path: trivy
+          merge-multiple: true
+
+      - name: Check for fixable vulnerabilities
+        env:
+          TAG: php-${{ matrix.php-version }}${{ matrix.variant != 'standard' && format('-{0}', matrix.variant) || '' }}-trixie
+        run: |
+          set -euo pipefail
+          fail=0
+          for image in "$TAG-amd64" "$TAG-arm64"; do
+            [ -s "trivy/$image.json" ] || { echo "::error title=$image::No scan result"; fail=1; continue; }
+            findings=$(jq -r '[.Results[]?.Vulnerabilities[]? | select((.FixedVersion // "") != "")
+              | "\(.VulnerabilityID) \(.PkgName) \(.InstalledVersion) -> \(.FixedVersion)"] | unique | join("; ")' "trivy/$image.json")
+            [ -z "$findings" ] || { echo "::error title=$image::Fixable: $findings"; fail=1; }
+          done
+          exit $fail
 
   # GitHub disables scheduled workflows after 60 days without repository
   # activity, which silently stops the weekly rebuilds that pick up PHP and

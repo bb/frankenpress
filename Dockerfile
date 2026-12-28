@@ -177,10 +177,17 @@ ENV PHP_INI_DIR=/usr/local/etc/php \
 # - libheif plugins: AVIF encoding (aomenc) and AVIF/HEIC decoding (dav1d,
 #   libde265) for Imagick. libheif only recommends them, so the library
 #   list above doesn't pull them in.
+# The packages of the Debian base image are as old as its digest, so they are
+# upgraded too. That happens in the same step as the install: upgrading in a
+# later one would leave the copied mariadb-dump and mariadb-import behind.
+# CI passes a new APT_REFRESH for every build, which keeps this layer, and with
+# it the apt layers of the variants, from coming out of the build cache.
+ARG APT_REFRESH=
 ARG WITH_GHOSTSCRIPT=1
 ARG DEBIAN_FRONTEND=noninteractive
 RUN --mount=type=bind,from=php-build,source=/runtime-packages.txt,target=/mnt/runtime-packages.txt \
-    apt-get update && apt-get install -y --no-install-recommends \
+    apt-get update && apt-get upgrade -y --with-new-pkgs --no-install-recommends \
+    && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
         libheif-plugin-aomenc \
