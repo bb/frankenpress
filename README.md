@@ -113,7 +113,7 @@ There is no built-in page cache. Use a caching plugin, and Redis for the object 
 - OPcache (built into PHP 8.5, configured for production)
 - APCu
 - Memcached
-- Redis
+- Redis. Since phpredis 6.4.0, `pconnect()` keeps connections open across requests, so your own code that uses it must call `select()` after connecting, or use `connect()`
 - igbinary
 - msgpack
 

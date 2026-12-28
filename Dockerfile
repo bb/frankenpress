@@ -110,7 +110,7 @@ RUN install-php-extensions \
         imagick-3.8.1 \
         memcached-3.4.0 \
         apcu-5.2.0 \
-        redis-6.3.0 \
+        redis-6.4.0 \
         igbinary-3.2.17RC1 \
         msgpack-3.0.1 \
         ffi \
