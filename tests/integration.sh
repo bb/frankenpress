@@ -25,6 +25,10 @@ done
 check "ImageMagick extra coders not installed" no "$(docker run --rm --entrypoint sh "$IMG" -c "dpkg -s libmagickcore-7.q16-10-extra 2>/dev/null | grep -q '^Status: install ok installed' && echo yes || echo no")"
 missing=$(docker run --rm --entrypoint sh "$IMG" -c 'for f in $(php -r "echo ini_get(\"extension_dir\");")/*.so; do ldd "$f" | grep "not found"; done' 2>&1 | wc -l | tr -d ' ')
 check "all extension libraries resolve (ldd)" 0 "$missing"
+# Every Debian package fix released before the build must be in the image
+outdated=$(docker run --rm --user root --entrypoint sh "$IMG" -c 'apt-get update -qq --error-on=any >/dev/null && apt-get -s upgrade --with-new-pkgs' 2>/dev/null) \
+  && outdated=$(awk '$1 == "Inst" {print $2}' <<<"$outdated" | xargs) || outdated="apt failed"
+check "no Debian package updates pending" "" "$outdated"
 for t in mariadb mariadb-dump mariadb-import; do
   check "$t works" yes "$(docker run --rm --entrypoint $t "$IMG" --version 2>/dev/null | grep -q 'from 1[0-9]\.' && echo yes || echo no)"
 done

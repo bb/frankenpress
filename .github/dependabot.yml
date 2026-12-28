@@ -1,6 +1,7 @@
-# Weekly pull requests for the commit-pinned GitHub Actions, the
-# digest-pinned Dockerfile base images (wordpress, dunglas/frankenphp,
-# debian, uv) and the hash-pinned WeasyPrint dependencies. Each pull request
+# Weekly pull requests (daily for the base images) for the commit-pinned
+# GitHub Actions, the digest-pinned Dockerfile base images (wordpress,
+# dunglas/frankenphp, debian, uv) and the hash-pinned WeasyPrint
+# dependencies. Each pull request
 # runs the PR build and integration test.
 #
 # Base image updates only reach the published images once their pull request
@@ -20,10 +21,11 @@ updates:
       github-actions:
         patterns: ["*"]
 
+  # Daily, so PHP and FrankenPHP security releases don't wait up to a week
   - package-ecosystem: docker
     directory: /
     schedule:
-      interval: weekly
+      interval: daily
     # Major versions (Debian 14, FrankenPHP 2, WordPress 8) get their own
     # pull request; everything else is grouped into one.
     groups:
@@ -36,6 +38,9 @@ updates:
     directory: /weasyprint
     schedule:
       interval: weekly
+    # Merged automatically: leave time for a compromised release to be noticed
+    cooldown:
+      default-days: 7
     groups:
       weasyprint:
         patterns: ["*"]
