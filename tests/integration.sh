@@ -25,6 +25,10 @@ done
 check "ImageMagick extra coders not installed" no "$(docker run --rm --entrypoint sh "$IMG" -c "dpkg -s libmagickcore-7.q16-10-extra 2>/dev/null | grep -q '^Status: install ok installed' && echo yes || echo no")"
 missing=$(docker run --rm --entrypoint sh "$IMG" -c 'for f in $(php -r "echo ini_get(\"extension_dir\");")/*.so; do ldd "$f" | grep "not found"; done' 2>&1 | wc -l | tr -d ' ')
 check "all extension libraries resolve (ldd)" 0 "$missing"
+# Every Debian package fix released before the build must be in the image
+outdated=$(docker run --rm --user root --entrypoint sh "$IMG" -c 'apt-get update -qq --error-on=any >/dev/null && apt-get -s upgrade --with-new-pkgs' 2>/dev/null) \
+  && outdated=$(awk '$1 == "Inst" {print $2}' <<<"$outdated" | xargs) || outdated="apt failed"
+check "no Debian package updates pending" "" "$outdated"
 for t in mariadb mariadb-dump mariadb-import; do
   check "$t works" yes "$(docker run --rm --entrypoint $t "$IMG" --version 2>/dev/null | grep -q 'from 1[0-9]\.' && echo yes || echo no)"
 done
@@ -242,7 +246,14 @@ check "DISABLE_WP_CRON follows the runner (web)" true "$(curl -s $B/dwc.php)"
 check "DISABLE_WP_CRON follows the runner (wp-cli)" true "$(docker exec $WP wp eval "$dwc" 2>/dev/null)"
 docker exec $WP sh -c 'mkdir -p wp-content/plugins/fp-cron-test && echo "<?php
 /* Plugin Name: FP cron test */
-add_action(\"fp_cron_test\", function () { update_option(\"fp_cron_ran\", \"yes\"); });" > wp-content/plugins/fp-cron-test/fp-cron-test.php && wp plugin activate fp-cron-test >/dev/null 2>&1 && wp cron event schedule fp_cron_test now >/dev/null 2>&1'
+add_action(\"fp_cron_test\", function () { update_option(\"fp_cron_ran\", \"yes\"); });" > wp-content/plugins/fp-cron-test/fp-cron-test.php && wp plugin activate fp-cron-test >/dev/null 2>&1'
+# Schedule under the runner's lock (cron.php): a pass in progress writes back
+# the cron array it loaded at boot and would drop an event added meanwhile
+docker exec $WP wp eval 'global $wpdb; $l = "frankenpress_cron_" . md5(DB_NAME . $wpdb->base_prefix);
+$wpdb->get_var($wpdb->prepare("SELECT GET_LOCK(%s, 60)", $l));
+wp_cache_delete("alloptions", "options");
+wp_schedule_single_event(time(), "fp_cron_test");
+$wpdb->query($wpdb->prepare("SELECT RELEASE_LOCK(%s)", $l));' >/dev/null 2>&1
 for _ in $(seq 1 20); do [ "$(docker exec $WP wp option get fp_cron_ran 2>/dev/null)" = yes ] && break; sleep 1; done
 check "cron runner runs due plugin events" yes "$(docker exec $WP wp option get fp_cron_ran 2>/dev/null)"
 check "cron runner logs the events it ran" 1 "$(docker logs $WP 2>&1 | grep -c "FrankenPress cron: Executed the cron event 'fp_cron_test'")"
@@ -402,4 +413,6 @@ check "CORE_UPGRADE_SKIP_NEW_BUNDLED=0 copies them again" "5 0" "$(bundled -e CO
 errs=$(docker logs $WP 2>&1 | grep -E '"level":"error"|PHP (Fatal|Warning|Parse)' | grep -v 'install root certificate' | head -3)
 check "no errors in container log" "" "$errs"
 [ $fail = 0 ] && echo "ALL CHECKS PASSED" || echo "SOME CHECKS FAILED"
+# On failure, show what the main container did (cron runner, msmtp), to debug CI-only failures
+[ $fail = 0 ] || { echo "--- docker logs $WP (FrankenPress/MSMTP lines):"; docker logs $WP 2>&1 | grep -E 'FrankenPress|MSMTP' | tail -60; echo "--- mailpit:"; curl -s "http://localhost:$((PORT + 2))/api/v1/messages" | jq -c '[.messages[]?|{Subject,To:.To[0].Address}]'; }
 exit $fail

@@ -31,16 +31,17 @@
 # images recorded here, and a replaced tag upstream can't change it silently.
 # Dependabot (.github/dependabot.yml) opens a pull request when a tag points
 # at a new digest or a newer version tag appears; CI tests it before merging.
-# The tags below also select the versions: WordPress 7.1.5, FrankenPHP 1.x
+# The tags below also select the versions: WordPress 7.2.0, FrankenPHP 1.x
 # with PHP 8.5 on Debian 13 (Trixie).
 #
 # Releases fetched from GitHub for the vips-ffi variant: libvips (built from
 # source) and the vips-image-editor-ffi WordPress plugin, each pinned with the
 # SHA-256 GitHub records for its release asset. Bump a version together with
-# its checksum; the weekly .github/workflows/bump-dependencies.yml run opens a
-# pull request doing that when a new release appears.
-ARG VIPS_VERSION=8.18.7
-ARG VIPS_SHA256=5baaead3b0bb20ffdb9e9ff09aa9fda08620923df77b63b436654cb5e0b3bf94
+# its checksum; the weekly .github/workflows/pecl-updates.yml run opens an issue
+# when a new release appears. Vulnerability scanners don't see libvips itself,
+# because no Debian package provides it, so don't leave that issue waiting.
+ARG VIPS_VERSION=8.19.0
+ARG VIPS_SHA256=a2eb91459bd12bbe25c5a76e186efb410f56291bec4b8939a40f80228c153464
 ARG VIPS_EDITOR_VERSION=3.1.0
 ARG VIPS_EDITOR_SHA256=4fbfa7b1b17e8c1b618e767a9dc6308051ed0de2ab08dada6c220480e14d7771
 
@@ -49,7 +50,7 @@ ARG VIPS_EDITOR_SHA256=4fbfa7b1b17e8c1b618e767a9dc6308051ed0de2ab08dada6c220480e
 # -----------------------------------------------------------------------------
 # Pull WordPress core files from the official WordPress Docker image
 # This stage is used only to extract files, not run WordPress
-FROM wordpress:7.1.5@sha256:5514072bf6fadd563e98959724880fbc0afb99455a8644e878d373aabf7706d5 AS wp
+FROM wordpress:7.2.0@sha256:02ef7e6591ddaf2d34d17412c4b2119a49097a125739e59ff4cac4c7866e47e8 AS wp
 
 # -----------------------------------------------------------------------------
 # Stage 2: PHP Build
@@ -61,7 +62,7 @@ FROM wordpress:7.1.5@sha256:5514072bf6fadd563e98959724880fbc0afb99455a8644e878d3
 # into the final image.
 # Tag format: {FRANKENPHP_MAJOR}-php{VERSION}-{DEBIAN_CODENAME} (multi-arch)
 # See: https://hub.docker.com/r/dunglas/frankenphp
-FROM dunglas/frankenphp:1-php8.5-trixie@sha256:5d79780df5aabf790f6812481b2515a209a5a9a16d6a9515b7e727f3a1dc30f7 AS php-build
+FROM dunglas/frankenphp:1-php8.5-trixie@sha256:844173728f930a0d5ce86a2b75255b32966b57842f2a302c63fa2c13db687ffb AS php-build
 
 # bash with pipefail, so a library without a Debian package fails the build
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -108,7 +109,7 @@ RUN install-php-extensions \
         zip \
         imagick-3.8.1 \
         memcached-3.4.0 \
-        apcu-5.1.28 \
+        apcu-5.2.0 \
         redis-6.3.0 \
         igbinary-3.2.17RC1 \
         msgpack-3.0.1 \
@@ -133,7 +134,7 @@ RUN install-php-extensions \
 # Stage 3: Standard FrankenPress Image
 # -----------------------------------------------------------------------------
 # Must be the same Debian release as the php-build stage above
-FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS standard
+FROM debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS standard
 
 # -----------------------------------------------------------------------------
 # Metadata Labels
@@ -187,10 +188,17 @@ ENV PHP_INI_DIR=/usr/local/etc/php \
 # - libheif plugins: AVIF encoding (aomenc) and AVIF/HEIC decoding (dav1d,
 #   libde265) for Imagick. libheif only recommends them, so the library
 #   list above doesn't pull them in.
+# The packages of the Debian base image are as old as its digest, so they are
+# upgraded too. That happens in the same step as the install: upgrading in a
+# later one would leave the copied mariadb-dump and mariadb-import behind.
+# CI passes a new APT_REFRESH for every build, which keeps this layer, and with
+# it the apt layers of the variants, from coming out of the build cache.
+ARG APT_REFRESH=
 ARG WITH_GHOSTSCRIPT=1
 ARG DEBIAN_FRONTEND=noninteractive
 RUN --mount=type=bind,from=php-build,source=/runtime-packages.txt,target=/mnt/runtime-packages.txt \
-    apt-get update && apt-get install -y --no-install-recommends \
+    apt-get update && apt-get upgrade -y --with-new-pkgs --no-install-recommends \
+    && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
         libheif-plugin-aomenc \
@@ -452,7 +460,7 @@ CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]
 # mapped to their Debian packages (/vips-runtime-packages.txt), so the variant
 # installs exactly those and no -dev packages or compiler.
 # Must be the same Debian release as the standard stage.
-FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS vips-build
+FROM debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS vips-build
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG VIPS_VERSION
 ARG VIPS_SHA256
@@ -489,11 +497,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         --auto-features=disabled \
         -Ddeprecated=false \
         -Dexamples=false \
+        -Dman=false \
+        -Dpo=false \
+        -Dtests=false \
+        -Dtools=false \
         -Dcplusplus=false \
         -Dmodules=disabled \
         -Dintrospection=disabled \
         -Danalyze=false \
         -Dppm=false \
+        -Dqoi=false \
         -Dradiance=false \
         -Dnsgif=true \
         -Dcgif=enabled \
@@ -594,7 +607,7 @@ RUN php -r ' \
 # weasyprint/requirements.txt pins it and all its dependencies with hashes
 # (uv pip compile, see the file header); Dependabot keeps it current.
 # Build with: docker build --target weasyprint .
-FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 # Installs into /opt/weasyprint on Debian's python3, so the venv works
 # unchanged in the variant below. Wheels only: the image has no compiler, and

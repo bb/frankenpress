@@ -1,7 +1,5 @@
 # FrankenPress Docker Image
 
-[![Build](https://github.com/bb/frankenpress/actions/workflows/docker-trixie.yml/badge.svg?branch=main)](https://github.com/bb/frankenpress/actions/workflows/docker-trixie.yml) ![PHP](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbb%2Ffrankenpress%2Fbadges%2Fphp.json) ![WordPress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbb%2Ffrankenpress%2Fbadges%2Fwordpress.json) ![FrankenPHP](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbb%2Ffrankenpress%2Fbadges%2Ffrankenphp.json)
-
 A WordPress image built for simplicity and scale, powered by FrankenPHP and Caddy.
 
 ## Quick Start
@@ -76,13 +74,20 @@ docker inspect --format '{{index .Config.Labels "frankenpress.php.version"}}' <c
 
 `frankenpress.php.version`, `frankenpress.frankenphp.version`, `frankenpress.caddy.version` and `frankenpress.wordpress.version` hold the versions. `org.opencontainers.image.version` holds the dated tag of that exact build, e.g. `php-8.5.13-trixie-wp7.1.5-frankenphp1.14.0-caddy2.11.9-20261123-1311`, whichever tag you pulled: pin to it to keep or roll back to this image. `org.opencontainers.image.revision` holds the commit the image was built from. Images built before 2026-11-23 have only the `org.opencontainers.image.*` labels, and the builds of 2026-11-23 have no `frankenpress.caddy.version` and an `image.version` in the older dated-tag format.
 
+### Verifying an Image
+Multi-arch images published after 2026-12-28 have a signed attestation of the commit and workflow run that built it. Check it with the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify oci://index.docker.io/bock/frankenpress:latest --repo bb/frankenpress
+```
+
 ## Performance & Build Optimization
 
 All arm64 builds run on native GitHub-hosted ARM runners (`ubuntu-24.04-arm`) for maximum performance and speed. This eliminates QEMU emulation overhead, resulting in significantly faster build times.
 
 The PHP extensions are compiled in a separate build stage on the official [FrankenPHP image](https://hub.docker.com/r/dunglas/frankenphp). The published image is Debian slim plus PHP, FrankenPHP and only the libraries they link against, with no compiler toolchain. That puts the standard image at about 615 MB, the VIPS image at about 680 MB and the WeasyPrint image at about 780 MB.
 
-The base images (`wordpress`, `dunglas/frankenphp`, `debian`) are pinned by digest in the `Dockerfile`, so every build uses exactly the images recorded in git. Dependabot opens a pull request when one of them changes, and CI runs the full integration test on it before it's merged. A daily workflow (`wordpress-release.yml`) opens that pull request for a new WordPress release as soon as its `wordpress` image is out, and a weekly one (`bump-dependencies.yml`) does the same for new libvips and VIPS plugin releases, which are pinned by version and checksum. Debian package updates in the final image still arrive with every weekly rebuild. Every build, scheduled ones included, runs the same smoke and integration tests on both architectures, and is only pushed if they pass.
+The base images (`wordpress`, `dunglas/frankenphp`, `debian`) are pinned by digest in the `Dockerfile`, so every build uses exactly the images recorded in git. Dependabot opens a pull request when one of them changes, and CI runs the full integration test on it before it's merged. libvips and the VIPS plugin are pinned by version and checksum; a weekly check (`pecl-updates.yml`) opens an issue when they, or the pinned PECL extensions, have a new release. Debian package updates in the final image arrive with every build, at least weekly. Every build, scheduled ones included, runs the same smoke and integration tests on both architectures, and is only pushed if they pass.
 
 ## Links
 

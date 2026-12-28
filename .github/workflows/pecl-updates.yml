@@ -1,9 +1,11 @@
-name: PECL extension updates
+name: Pinned dependency updates
 
 # The PECL extensions in the Dockerfile are pinned (install-php-extensions
 # name-version). Dependabot can't read PECL, so this job compares each pin
 # with the version PECL currently lists as stable and keeps one issue open
-# while they differ; it closes the issue once the pins are current.
+# while they differ; it closes the issue once the pins are current. The same
+# goes for libvips and the vips-image-editor-ffi plugin, which are pinned
+# GitHub releases (VIPS_* ARGs in the Dockerfile).
 #
 # It opens an issue rather than a pull request: a pull request created with
 # GITHUB_TOKEN doesn't trigger the build workflow, so its required checks
@@ -26,12 +28,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Compare pins with PECL
+      - name: Compare pins with PECL and GitHub releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          title="PECL extension updates available"
+          title="Pinned dependency updates available"
 
           # Pinned entries of the install-php-extensions list, e.g. "imagick-3.8.1 \"
           pins=$(sed -nE 's/^ +([a-z0-9_]+)-([0-9][0-9A-Za-z.]*) \\$/\1 \2/p' Dockerfile)
@@ -48,15 +50,28 @@ jobs:
             fi
           done <<<"$pins"
 
+          # Only newer releases: libvips also maintains older branches
+          while read -r repo arg; do
+            pinned=$(sed -n "s/^ARG ${arg}=//p" Dockerfile)
+            [ -n "$pinned" ] || { echo "::error::no ARG ${arg} in the Dockerfile"; exit 1; }
+            latest=$(gh api "repos/${repo}/releases/latest" --jq .tag_name)
+            latest=${latest#v}
+            echo "$repo: pinned $pinned, latest release $latest"
+            if [ "$(printf '%s\n' "$pinned" "$latest" | sort -V | tail -n1)" != "$pinned" ]; then
+              updates+="- [ ] \`${repo}\`: ${pinned} → ${latest} ([release](https://github.com/${repo}/releases/tag/v${latest})); update \`${arg}\` and its SHA-256"$'\n'
+            fi
+          done <<<"libvips/libvips VIPS_VERSION
+          notglossy/vips-image-editor-ffi VIPS_EDITOR_VERSION"
+
           issue=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
 
           if [ -z "$updates" ]; then
             echo "All pins are current."
-            [ -z "$issue" ] || gh issue close "$issue" --comment "All PECL pins in the Dockerfile are current."
+            [ -z "$issue" ] || gh issue close "$issue" --comment "All pins in the Dockerfile are current."
             exit 0
           fi
 
-          body="PECL lists different versions than the pins in the Dockerfile:"$'\n\n'"$updates"$'\n'"Update the \`name-version\` entries in the \`install-php-extensions\` list; the pull request runs the build and integration test. Check the changelog for PHP 8.5 support before moving off a pin that exists for compatibility (see the comment above the list)."$'\n\n'"_Updated by the [PECL extension updates](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/workflows/pecl-updates.yml) workflow._"
+          body="PECL or GitHub has different versions than the pins in the Dockerfile:"$'\n\n'"$updates"$'\n'"For PECL extensions, update the \`name-version\` entries in the \`install-php-extensions\` list; the pull request runs the build and integration test. Check the changelog for PHP 8.5 support before moving off a pin that exists for compatibility (see the comment above the list)."$'\n\n'"_Updated by the [Pinned dependency updates](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/workflows/pecl-updates.yml) workflow._"
           if [ -n "$issue" ]; then
             gh issue edit "$issue" --body "$body"
           else
