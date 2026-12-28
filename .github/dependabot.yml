@@ -8,9 +8,10 @@
 # is merged; the weekly scheduled rebuild still picks up Debian package
 # updates in the final stage on its own.
 #
-# WP-CLI and the VIPS plugin are pinned with checksums in the Dockerfile and
-# need a manual bump. So do the pinned PECL extensions; pecl-updates.yml opens
-# an issue when PECL has a different version.
+# WP-CLI, libvips and the VIPS plugin are pinned with checksums in the
+# Dockerfile and need a manual bump. So do the pinned PECL extensions.
+# pecl-updates.yml opens an issue when PECL has a different version or
+# libvips or the plugin has a new release.
 version: 2
 updates:
   - package-ecosystem: github-actions

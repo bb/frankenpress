@@ -221,7 +221,18 @@ jobs:
 
           if [ "${{ matrix.variant }}" = vips-ffi ]; then
             grep -qx FFI <<<"$modules"
-            grep -q libvips <<<"$(run dpkg -l)"
+            # libvips is built from source (Dockerfile vips-build stage), not
+            # Debian's libvips42t64 with its OpenEXR, Poppler, ... dependencies.
+            # (ImageMagick and its libraries are there for Imagick in every variant.)
+            run test -e /usr/local/lib/libvips.so.42
+            if grep -qE '^ii +libvips' <<<"$(run dpkg -l)"; then
+              echo "::error::Debian's libvips package is installed"; exit 1
+            fi
+            for pkg in libopenexr libpoppler librsvg libcfitsio libmatio libopenslide; do
+              if grep -qE "^ii +${pkg}" <<<"$(run dpkg -l)"; then
+                echo "::error::${pkg} is installed in the VIPS image"; exit 1
+              fi
+            done
             grep -qx vips-image-editor-ffi <<<"$(run ls /usr/src/wordpress/wp-content/plugins)"
             grep -qx 1 <<<"$(run printenv VIPS_BLOCK_UNTRUSTED)"
           fi
