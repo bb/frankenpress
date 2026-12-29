@@ -1,5 +1,7 @@
 # FrankenPress Docker Image
 
+[![Build](https://github.com/bb/frankenpress/actions/workflows/docker-trixie.yml/badge.svg?branch=main)](https://github.com/bb/frankenpress/actions/workflows/docker-trixie.yml) ![PHP](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbb%2Ffrankenpress%2Fbadges%2Fphp.json) ![WordPress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbb%2Ffrankenpress%2Fbadges%2Fwordpress.json) ![FrankenPHP](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbb%2Ffrankenpress%2Fbadges%2Ffrankenphp.json)
+
 A WordPress image built for simplicity and scale, powered by FrankenPHP and Caddy.
 
 ## Quick Start
