@@ -85,7 +85,7 @@ gh attestation verify oci://index.docker.io/bock/frankenpress:latest --repo bb/f
 
 All arm64 builds run on native GitHub-hosted ARM runners (`ubuntu-24.04-arm`) for maximum performance and speed. This eliminates QEMU emulation overhead, resulting in significantly faster build times.
 
-The PHP extensions are compiled in a separate build stage on the official [FrankenPHP image](https://hub.docker.com/r/dunglas/frankenphp). The published image is Debian slim plus PHP, FrankenPHP and only the libraries they link against, with no compiler toolchain. That puts the standard image at about 615 MB, the VIPS image at about 680 MB and the WeasyPrint image at about 780 MB.
+The PHP extensions are compiled in a separate build stage on the official [FrankenPHP image](https://hub.docker.com/r/dunglas/frankenphp). The published image is Debian slim plus PHP, FrankenPHP and only the libraries they link against, with no compiler toolchain. That puts the standard image at about 635 MB, the VIPS image at about 645 MB and the WeasyPrint image at about 810 MB.
 
 The base images (`wordpress`, `dunglas/frankenphp`, `debian`) are pinned by digest in the `Dockerfile`, so every build uses exactly the images recorded in git. Dependabot opens a pull request when one of them changes, and CI runs the full integration test on it before it's merged. libvips and the VIPS plugin are pinned by version and checksum; a weekly check (`pecl-updates.yml`) opens an issue when they, or the pinned PECL extensions, have a new release. Debian package updates in the final image arrive with every build, at least weekly. Every build, scheduled ones included, runs the same smoke and integration tests on both architectures, and is only pushed if they pass.
 
